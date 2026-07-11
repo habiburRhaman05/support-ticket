@@ -1,22 +1,18 @@
 "use client"
 
-import { Loader2, Plus } from "lucide-react"
+import { Plus } from "lucide-react"
 import { useState } from "react"
-import { toast } from "sonner"
 import { AuthGuard } from "@/components/auth/AuthGuard"
-import { KanbanBoard } from "@/components/board/KanbanBoard"
+import { BoardView } from "@/components/board/BoardView"
 import { AppShell } from "@/components/layouts/AppShell"
 import { NewTicketModal } from "@/components/tickets/NewTicketModal"
-import { TicketDetailModal } from "@/components/tickets/TicketDetailModal"
 import { CATEGORIES } from "@/components/tickets/ticket-bits"
 import { Button } from "@/components/ui/button"
 import { useAuth } from "@/hooks/auth/useAuth"
 import { useSubAccounts, useTeamMembers } from "@/hooks/query/useTeamMembers"
-import { useMoveStage, useMyTickets, useTickets } from "@/hooks/query/useTickets"
-import type { Ticket, TicketStage } from "@/types"
+import { useMyTickets, useTickets } from "@/hooks/query/useTickets"
 
-function OwnerBoard({ onOpen }: { onOpen: (t: Ticket) => void }) {
-  const { user } = useAuth()
+function OwnerBoard() {
   const [filters, setFilters] = useState({ subAccountId: "", assigneeId: "", priority: "", category: "" })
   const { data, isLoading } = useTickets({
     limit: 100,
@@ -27,18 +23,9 @@ function OwnerBoard({ onOpen }: { onOpen: (t: Ticket) => void }) {
   })
   const { data: team } = useTeamMembers()
   const { data: subAccounts } = useSubAccounts()
-  const moveStage = useMoveStage()
 
-  const onMove = (t: Ticket, stage: TicketStage) =>
-    moveStage.mutate(
-      { id: t.id, data: { stage } },
-      {
-        onSuccess: () => toast.success(`#${t.displayId} moved`),
-        onError: (e: any) => toast.error(e?.response?.data?.error?.message || "Move failed"),
-      },
-    )
-
-  const selectClass = "text-[12.5px] border border-gray-200 rounded-lg px-2.5 py-1.5 bg-white text-gray-600 focus:outline-none"
+  const selectClass =
+    "text-[12.5px] border border-gray-200 rounded-lg px-2.5 py-1.5 bg-white text-gray-600 focus:outline-none focus:ring-2 focus:ring-black/10"
 
   return (
     <>
@@ -64,50 +51,39 @@ function OwnerBoard({ onOpen }: { onOpen: (t: Ticket) => void }) {
         </select>
       </div>
 
-      {isLoading ? (
-        <div className="flex justify-center py-24"><Loader2 className="w-7 h-7 animate-spin text-gray-300" /></div>
-      ) : (
-        <KanbanBoard tickets={data?.tickets ?? []} role={user?.role} onOpen={onOpen} onMove={onMove} />
-      )}
+      <BoardView tickets={data?.tickets ?? []} isLoading={isLoading} />
     </>
   )
 }
 
-function TeamBoard({ onOpen }: { onOpen: (t: Ticket) => void }) {
-  const { user } = useAuth()
+function TeamBoard() {
   const { data: tickets, isLoading } = useMyTickets()
-  const moveStage = useMoveStage()
-
-  const onMove = (t: Ticket, stage: TicketStage) =>
-    moveStage.mutate(
-      { id: t.id, data: { stage } },
-      {
-        onSuccess: () => toast.success(`#${t.displayId} moved`),
-        onError: (e: any) => toast.error(e?.response?.data?.error?.message || "Move failed"),
-      },
-    )
-
-  if (isLoading) return <div className="flex justify-center py-24"><Loader2 className="w-7 h-7 animate-spin text-gray-300" /></div>
-  return <KanbanBoard tickets={tickets ?? []} role={user?.role} onOpen={onOpen} onMove={onMove} />
+  return <BoardView tickets={tickets ?? []} isLoading={isLoading} />
 }
 
 function BoardPage() {
   const { isOwner } = useAuth()
-  const [openTicketId, setOpenTicketId] = useState<string | null>(null)
   const [newTicketOpen, setNewTicketOpen] = useState(false)
 
   return (
     <AppShell
       title={isOwner ? "Support board" : "My tickets"}
-      subtitle={isOwner ? "Every ticket across the agency, in one pipeline." : "Tickets assigned to you — move them through the pipeline up to Review."}
+      subtitle={
+        isOwner
+          ? "Every ticket across the agency, in one pipeline."
+          : "Tickets assigned to you — move them through the pipeline up to Review."
+      }
       actions={
-        <Button onClick={() => setNewTicketOpen(true)} className="rounded-xl bg-black hover:bg-gray-800 text-white h-10">
-          <Plus className="w-4 h-4 mr-1.5" /> New ticket
-        </Button>
+        // Team members work tickets, they don't create them — the New ticket
+        // action is owner-only (the backend blocks it for team members too).
+        isOwner ? (
+          <Button onClick={() => setNewTicketOpen(true)} className="rounded-xl bg-black hover:bg-gray-800 text-white h-10">
+            <Plus className="w-4 h-4 mr-1.5" /> New ticket
+          </Button>
+        ) : undefined
       }
     >
-      {isOwner ? <OwnerBoard onOpen={(t) => setOpenTicketId(t.id)} /> : <TeamBoard onOpen={(t) => setOpenTicketId(t.id)} />}
-      {openTicketId && <TicketDetailModal ticketId={openTicketId} onClose={() => setOpenTicketId(null)} />}
+      {isOwner ? <OwnerBoard /> : <TeamBoard />}
       {newTicketOpen && <NewTicketModal onClose={() => setNewTicketOpen(false)} />}
     </AppShell>
   )

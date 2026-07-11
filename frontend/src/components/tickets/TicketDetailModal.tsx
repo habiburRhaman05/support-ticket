@@ -5,6 +5,7 @@ import { Check, Loader2, Lock, Mail, Send, X } from "lucide-react"
 import { useState } from "react"
 import { toast } from "sonner"
 import { canMoveTo } from "@/components/board/KanbanBoard"
+import { StageMoveModal } from "@/components/tickets/StageMoveModal"
 import { Button } from "@/components/ui/button"
 import { STAGES } from "@/constants"
 import { useAuth } from "@/hooks/auth/useAuth"
@@ -12,7 +13,6 @@ import {
   useAddComment,
   useApproveTicket,
   useAssignTicket,
-  useMoveStage,
   useRejectTicket,
   useTicket,
 } from "@/hooks/query/useTickets"
@@ -31,7 +31,6 @@ export function TicketDetailModal({ ticketId, onClose }: { ticketId: string; onC
   // Owner-only endpoint — only fetched when the reassign dropdown will render.
   const { data: team } = useTeamMembers({ enabled: isOwner })
 
-  const moveStage = useMoveStage()
   const assign = useAssignTicket()
   const addComment = useAddComment()
   const approve = useApproveTicket()
@@ -41,6 +40,8 @@ export function TicketDetailModal({ ticketId, onClose }: { ticketId: string; onC
   const [isInternal, setIsInternal] = useState(false)
   const [sendEmail, setSendEmail] = useState(true)
   const [reviewNote, setReviewNote] = useState("")
+  // Every stage move goes through the mandatory-comment modal — never silent.
+  const [moveTarget, setMoveTarget] = useState<TicketStage | null>(null)
 
   if (isLoading || !ticket) {
     return (
@@ -136,7 +137,7 @@ export function TicketDetailModal({ ticketId, onClose }: { ticketId: string; onC
             </section>
           )}
 
-          {/* Stage actions (staff only) */}
+          {/* Stage actions (staff only) — each opens the mandatory comment modal */}
           {movable.length > 0 && (
             <section>
               <h3 className="text-[11px] font-bold uppercase tracking-wide text-gray-400 mb-2">Move to stage</h3>
@@ -145,16 +146,7 @@ export function TicketDetailModal({ ticketId, onClose }: { ticketId: string; onC
                   <button
                     key={s.key}
                     type="button"
-                    disabled={moveStage.isPending}
-                    onClick={() =>
-                      moveStage.mutate(
-                        { id: ticket.id, data: { stage: s.key } },
-                        {
-                          onSuccess: () => toast.success(`Moved to ${s.name}`),
-                          onError: (e) => toast.error(errMsg(e, "Could not move the ticket")),
-                        },
-                      )
-                    }
+                    onClick={() => setMoveTarget(s.key)}
                     className="inline-flex items-center gap-1.5 text-[12px] font-semibold border border-gray-200 rounded-lg px-3 py-1.5 hover:border-gray-400 disabled:opacity-50 transition-colors"
                   >
                     <span className="w-2 h-2 rounded-full" style={{ backgroundColor: s.color }} />
@@ -291,6 +283,18 @@ export function TicketDetailModal({ ticketId, onClose }: { ticketId: string; onC
           ) : null}
         </div>
       </div>
+
+      {moveTarget && (
+        // Stop propagation so clicking/closing the move modal doesn't bubble up
+        // to the ticket-detail backdrop and close it too.
+        <div onClick={(e) => e.stopPropagation()}>
+          <StageMoveModal
+            ticket={ticket}
+            targetStage={moveTarget}
+            onClose={() => setMoveTarget(null)}
+          />
+        </div>
+      )}
     </div>
   )
 }
