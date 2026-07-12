@@ -23,3 +23,9 @@ export const changePasswordSchema = z.object({
     newPassword: z.string().min(8, "Password must be at least 8 characters"),
   }),
 });
+
+export const firstLoginPasswordSchema = z.object({
+  body: z.object({
+    newPassword: z.string().min(8, "Password must be at least 8 characters"),
+  }),
+});

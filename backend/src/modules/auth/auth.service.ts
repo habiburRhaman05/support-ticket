@@ -1,6 +1,6 @@
 import { ghlClient } from "../../lib/ghl/ghl.client";
 import { logAudit } from "../../utils/audit";
-import { conflict, unauthorized } from "../../utils/appError";
+import { badRequest, conflict, unauthorized } from "../../utils/appError";
 import { encryptSecret } from "../../utils/crypto";
 import { prisma } from "../../utils/prisma";
 import { hashPassword, verifyPassword } from "../../utils/password";
@@ -147,6 +147,24 @@ export class AuthService {
     if (!valid) {
       throw new Error("Current password is incorrect");
     }
+
+    const passwordHash = await hashPassword(newPassword);
+    await prisma.user.update({
+      where: { id: userId },
+      data: { passwordHash, tempPassword: false },
+    });
+  }
+
+  /**
+   * First-login password set for a team member who logged in with a temporary
+   * password. No current password is required — the JWT from their successful
+   * login is proof enough — but the account MUST still be flagged tempPassword,
+   * so this can't be used to bypass the normal change-password flow.
+   */
+  async firstLoginSetPassword(userId: string, newPassword: string) {
+    const user = await prisma.user.findUnique({ where: { id: userId } });
+    if (!user || user.isDeleted) throw unauthorized("User not found", "USER_NOT_FOUND");
+    if (!user.tempPassword) throw badRequest("Your password has already been set", "PASSWORD_ALREADY_SET");
 
     const passwordHash = await hashPassword(newPassword);
     await prisma.user.update({

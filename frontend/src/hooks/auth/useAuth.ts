@@ -8,7 +8,7 @@ import { QUERY_KEYS, ROUTES } from "@/constants"
 import { tokenStorage } from "@/lib/token-storage"
 import { AuthService } from "@/services/auth.service"
 import { useAppDispatch, useAppSelector } from "@/store/hooks"
-import { logout, setLoading, setUser } from "@/store/slices/auth.slice"
+import { logout, patchUser, setLoading, setUser } from "@/store/slices/auth.slice"
 import type { User, UserRole } from "@/types"
 
 /** Where each role lands after authenticating — strict per-role areas. */
@@ -51,8 +51,15 @@ export function useAuth() {
         const data = await AuthService.login(email, password)
         tokenStorage.setTokens(data.accessToken, data.refreshToken)
         dispatch(setUser(data.user))
-        toast.success(`Welcome back, ${data.user.name}!`)
-        router.push(homeRouteFor(data.user.role))
+        // Team members on a temporary password must set a new one (and read the
+        // onboarding brief) before they can reach their dashboard.
+        if (data.user.tempPassword && data.user.role === "TEAM_MEMBER") {
+          toast.success("Welcome! Let's set up your account.")
+          router.push(ROUTES.ONBOARDING)
+        } else {
+          toast.success(`Welcome back, ${data.user.name}!`)
+          router.push(homeRouteFor(data.user.role))
+        }
       } catch (error: any) {
         const message =
           error?.response?.data?.error?.message || "Invalid email or password"
@@ -126,6 +133,15 @@ export function useAuth() {
     [],
   )
 
+  /** Completes first-login setup: sets a real password, clearing tempPassword. */
+  const firstLoginPassword = useCallback(
+    async (newPassword: string) => {
+      await AuthService.firstLoginPassword(newPassword)
+      dispatch(patchUser({ tempPassword: false }))
+    },
+    [dispatch],
+  )
+
   const isOwner = user?.role === "AGENCY_OWNER"
   const isTeamMember = user?.role === "TEAM_MEMBER"
   const isSubAccount = user?.role === "SUB_ACCOUNT"
@@ -142,5 +158,6 @@ export function useAuth() {
     adoptSession,
     logout: logoutUser,
     changePassword,
+    firstLoginPassword,
   }
 }

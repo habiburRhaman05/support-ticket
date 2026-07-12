@@ -103,6 +103,19 @@ export function useAssignTicket() {
   })
 }
 
+export function useUploadAttachments() {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: ({ id, files, historyId }: { id: string; files: File[]; historyId?: string }) =>
+      TicketService.uploadAttachments(id, files, historyId),
+    onSuccess: (_data, { id }) => {
+      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.TICKET(id) })
+      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.TICKETS })
+    },
+  })
+}
+
 export function useAddComment() {
   const queryClient = useQueryClient()
 

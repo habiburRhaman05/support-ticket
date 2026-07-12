@@ -1,6 +1,6 @@
 "use client"
 
-import { useRouter } from "next/navigation"
+import { usePathname, useRouter } from "next/navigation"
 import { useEffect } from "react"
 import { ROUTES } from "@/constants"
 import { homeRouteFor, useAuth } from "@/hooks/auth/useAuth"
@@ -16,12 +16,27 @@ interface AuthGuardProps {
 export function AuthGuard({ children, allowedRoles, redirectTo = ROUTES.LOGIN }: AuthGuardProps) {
   const { isAuthenticated, isLoading, user } = useAuth()
   const router = useRouter()
+  const pathname = usePathname()
+
+  // A team member still on a temporary password is forced through onboarding
+  // (set a real password) before any other authenticated page will render.
+  const mustOnboard =
+    isAuthenticated &&
+    user?.role === "TEAM_MEMBER" &&
+    user?.tempPassword === true &&
+    pathname !== ROUTES.ONBOARDING
 
   useEffect(() => {
     if (!isLoading && !isAuthenticated) {
       router.push(redirectTo)
     }
   }, [isLoading, isAuthenticated, router, redirectTo])
+
+  useEffect(() => {
+    if (!isLoading && mustOnboard) {
+      router.push(ROUTES.ONBOARDING)
+    }
+  }, [isLoading, mustOnboard, router])
 
   useEffect(() => {
     // Authenticated but wrong role for this area — send them to their own home.
@@ -52,6 +67,11 @@ export function AuthGuard({ children, allowedRoles, redirectTo = ROUTES.LOGIN }:
   }
 
   if (allowedRoles && user && !allowedRoles.includes(user.role)) {
+    return null
+  }
+
+  // Block content while we bounce them to onboarding.
+  if (mustOnboard) {
     return null
   }
 

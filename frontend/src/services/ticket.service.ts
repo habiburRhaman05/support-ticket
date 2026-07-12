@@ -1,6 +1,6 @@
 import { API_ENDPOINTS } from "@/constants"
 import axiosInstance from "@/lib/axios"
-import type { Ticket, TicketStageHistory } from "@/types"
+import type { Attachment, Ticket, TicketStageHistory } from "@/types"
 
 export const TicketService = {
   async listTickets(params?: {
@@ -97,6 +97,21 @@ export const TicketService = {
       success: boolean
       data: TicketStageHistory
     }>(API_ENDPOINTS.TICKETS.COMMENT(id), data)
+    return response.data.data
+  },
+
+  /** Upload one or more files to a ticket, optionally tied to a specific reply. */
+  async uploadAttachments(id: string, files: File[], historyId?: string) {
+    const form = new FormData()
+    for (const file of files) form.append("files", file)
+    if (historyId) form.append("historyId", historyId)
+    const response = await axiosInstance.post<{ success: boolean; data: Attachment[] }>(
+      API_ENDPOINTS.TICKETS.ATTACHMENTS(id),
+      form,
+      // Unset the instance's default application/json so the browser sets
+      // multipart/form-data WITH the boundary multer needs to parse the body.
+      { headers: { "Content-Type": undefined } as never },
+    )
     return response.data.data
   },
 

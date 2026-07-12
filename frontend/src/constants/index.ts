@@ -18,6 +18,7 @@ export const ROUTES = {
   LOGIN: "/login",
   CONNECT: "/connect",
   PORTAL: "/portal",
+  ONBOARDING: "/onboarding",
   ADMIN_DASHBOARD: "/admin/dashboard",
   ADMIN_REQUESTS: "/admin/requests",
   TEAM_DASHBOARD: "/team/dashboard",
@@ -41,6 +42,7 @@ export const API_ENDPOINTS = {
     CONNECT: "/auth/connect",
     REFRESH: "/auth/refresh",
     CHANGE_PASSWORD: "/auth/change-password",
+    FIRST_LOGIN_PASSWORD: "/auth/first-login-password",
     ME: "/auth/me",
   },
   PORTAL: {
@@ -71,6 +73,7 @@ export const API_ENDPOINTS = {
     MOVE_STAGE: (id: string) => `/tickets/${id}/stage`,
     ASSIGN: (id: string) => `/tickets/${id}/assign`,
     COMMENT: (id: string) => `/tickets/${id}/comment`,
+    ATTACHMENTS: (id: string) => `/tickets/${id}/attachments`,
     HISTORY: (id: string) => `/tickets/${id}/history`,
     APPROVE: (id: string) => `/tickets/${id}/approve`,
     REJECT: (id: string) => `/tickets/${id}/reject`,

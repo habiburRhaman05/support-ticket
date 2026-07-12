@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import { conflict, notFound } from "../../utils/appError";
 import { logAudit } from "../../utils/audit";
+import { emailService } from "../../lib/email/email.service";
 import { prisma } from "../../utils/prisma";
 import { hashPassword } from "../../utils/password";
 
@@ -63,6 +64,17 @@ export class UsersService {
       entityType: "User",
       entityId: user.id,
       details: `Team member ${dto.name} (${dto.email}) created`,
+    });
+
+    // Email the credentials to the new member (owner also sees them once in the
+    // UI as a fallback). Fire-and-forget — creation succeeds regardless.
+    const agency = await prisma.agency.findUnique({ where: { id: agencyId }, select: { name: true } });
+    void emailService.teamMemberCredentials({
+      to: dto.email,
+      name: dto.name,
+      email: dto.email,
+      tempPassword,
+      agencyName: agency?.name ?? "your agency",
     });
 
     return {

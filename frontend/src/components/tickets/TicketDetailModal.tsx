@@ -15,10 +15,12 @@ import {
   useAssignTicket,
   useRejectTicket,
   useTicket,
+  useUploadAttachments,
 } from "@/hooks/query/useTickets"
 import { useTeamMembers } from "@/hooks/query/useTeamMembers"
 import { cn } from "@/lib/utils"
 import type { TicketStage } from "@/types"
+import { AttachmentList, AttachmentPicker } from "./attachments"
 import { Avatar, STAGE_MAP, StageBadge, PriorityBadge } from "./ticket-bits"
 
 function errMsg(error: any, fallback: string) {
@@ -35,11 +37,13 @@ export function TicketDetailModal({ ticketId, onClose }: { ticketId: string; onC
   const addComment = useAddComment()
   const approve = useApproveTicket()
   const reject = useRejectTicket()
+  const uploadAttachments = useUploadAttachments()
 
   const [comment, setComment] = useState("")
   const [isInternal, setIsInternal] = useState(false)
   const [sendEmail, setSendEmail] = useState(true)
   const [reviewNote, setReviewNote] = useState("")
+  const [replyFiles, setReplyFiles] = useState<File[]>([])
   // Every stage move goes through the mandatory-comment modal — never silent.
   const [moveTarget, setMoveTarget] = useState<TicketStage | null>(null)
 
@@ -57,18 +61,31 @@ export function TicketDetailModal({ ticketId, onClose }: { ticketId: string; onC
   const movable = STAGES.filter((s) => canMoveTo(user?.role, ticket.stage, s.key))
   const isAdminReview = isOwner && ticket.stage === "REVIEW"
 
-  const submitComment = () => {
-    if (!comment.trim()) return
-    addComment.mutate(
-      { id: ticket.id, data: { comment: comment.trim(), isInternalNote: isInternal, sendEmail } },
-      {
-        onSuccess: () => {
-          setComment("")
-          toast.success(isInternal ? "Internal note added" : "Reply posted")
-        },
-        onError: (e) => toast.error(errMsg(e, "Could not post the comment")),
-      },
-    )
+  const posting = addComment.isPending || uploadAttachments.isPending
+
+  const submitComment = async () => {
+    const hasComment = comment.trim().length > 0
+    if (!hasComment && replyFiles.length === 0) return
+    try {
+      // Post the comment first (if any) so files can be tied to that reply;
+      // files-only uploads attach at the ticket level.
+      let historyId: string | undefined
+      if (hasComment) {
+        const history = await addComment.mutateAsync({
+          id: ticket.id,
+          data: { comment: comment.trim(), isInternalNote: isInternal, sendEmail },
+        })
+        historyId = history.id
+      }
+      if (replyFiles.length) {
+        await uploadAttachments.mutateAsync({ id: ticket.id, files: replyFiles, historyId })
+      }
+      setComment("")
+      setReplyFiles([])
+      toast.success(hasComment ? (isInternal ? "Internal note added" : "Reply posted") : "Files uploaded")
+    } catch (e) {
+      toast.error(errMsg(e, "Could not post the comment"))
+    }
   }
 
   return (
@@ -101,6 +118,14 @@ export function TicketDetailModal({ ticketId, onClose }: { ticketId: string; onC
             <h3 className="text-[11px] font-bold uppercase tracking-wide text-gray-400 mb-2">Description</h3>
             <p className="text-[13.5px] text-gray-700 leading-relaxed whitespace-pre-wrap">{ticket.description}</p>
           </section>
+
+          {/* Ticket-level attachments (from submission or files-only uploads) */}
+          {ticket.attachments.some((a) => !a.historyId) && (
+            <section>
+              <h3 className="text-[11px] font-bold uppercase tracking-wide text-gray-400 mb-2">Attachments</h3>
+              <AttachmentList attachments={ticket.attachments.filter((a) => !a.historyId)} />
+            </section>
+          )}
 
           {/* Assignment (staff only) */}
           {!isSubAccount && (
@@ -232,6 +257,9 @@ export function TicketDetailModal({ ticketId, onClose }: { ticketId: string; onC
                       )}
                     </div>
                     <p className="text-[12.5px] text-gray-600 mt-1 leading-relaxed whitespace-pre-wrap">{h.comment}</p>
+                    {ticket.attachments.some((a) => a.historyId === h.id) && (
+                      <AttachmentList attachments={ticket.attachments.filter((a) => a.historyId === h.id)} compact />
+                    )}
                     {h.wasEmailed && (
                       <span className="inline-flex items-center gap-1 text-[10.5px] text-blue-600 mt-1.5">
                         <Mail className="w-3 h-3" /> Emailed to client
@@ -255,6 +283,13 @@ export function TicketDetailModal({ ticketId, onClose }: { ticketId: string; onC
                   isInternal ? "border-amber-200 focus:ring-amber-200" : "border-gray-200 focus:ring-black/10",
                 )}
               />
+              {/* Internal notes are staff-only and never emailed, so no files there. */}
+              {!isInternal && (
+                <div className="mt-2.5">
+                  <AttachmentPicker files={replyFiles} onChange={setReplyFiles} disabled={posting} />
+                </div>
+              )}
+
               <div className="flex items-center justify-between mt-2.5 flex-wrap gap-2">
                 {!isSubAccount ? (
                   <div className="flex items-center gap-4">
@@ -270,8 +305,8 @@ export function TicketDetailModal({ ticketId, onClose }: { ticketId: string; onC
                     )}
                   </div>
                 ) : <span />}
-                <Button size="sm" disabled={addComment.isPending || !comment.trim()} onClick={submitComment} className="rounded-lg bg-black hover:bg-gray-800 text-white">
-                  {addComment.isPending ? <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" /> : <Send className="w-3.5 h-3.5 mr-1.5" />}
+                <Button size="sm" disabled={posting || (!comment.trim() && replyFiles.length === 0)} onClick={submitComment} className="rounded-lg bg-black hover:bg-gray-800 text-white">
+                  {posting ? <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" /> : <Send className="w-3.5 h-3.5 mr-1.5" />}
                   {isSubAccount ? "Send reply" : isInternal ? "Add note" : "Post reply"}
                 </Button>
               </div>

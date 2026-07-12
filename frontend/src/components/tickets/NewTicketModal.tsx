@@ -5,8 +5,9 @@ import { useState } from "react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { useAuth } from "@/hooks/auth/useAuth"
-import { useCreateTicket } from "@/hooks/query/useTickets"
+import { useCreateTicket, useUploadAttachments } from "@/hooks/query/useTickets"
 import { useSubAccounts } from "@/hooks/query/useTeamMembers"
+import { AttachmentPicker } from "./attachments"
 import { CATEGORIES } from "./ticket-bits"
 
 export function NewTicketModal({ onClose }: { onClose: () => void }) {
@@ -14,12 +15,16 @@ export function NewTicketModal({ onClose }: { onClose: () => void }) {
   // Owner-only endpoint — a client submitting a ticket must not call it.
   const { data: subAccounts } = useSubAccounts({ enabled: !isSubAccount })
   const createTicket = useCreateTicket()
+  const uploadAttachments = useUploadAttachments()
 
   const [subject, setSubject] = useState("")
   const [description, setDescription] = useState("")
   const [category, setCategory] = useState("technical")
   const [priority, setPriority] = useState("MEDIUM")
   const [subAccountId, setSubAccountId] = useState("")
+  const [files, setFiles] = useState<File[]>([])
+
+  const busy = createTicket.isPending || uploadAttachments.isPending
 
   const submit = () => {
     if (!subject.trim()) {
@@ -39,7 +44,16 @@ export function NewTicketModal({ onClose }: { onClose: () => void }) {
         ...(isSubAccount ? {} : { subAccountId }),
       },
       {
-        onSuccess: (t) => {
+        onSuccess: async (t) => {
+          // Ticket exists now — upload any chosen files against it. A failed
+          // upload doesn't undo the ticket; we just warn.
+          if (files.length) {
+            try {
+              await uploadAttachments.mutateAsync({ id: t.id, files })
+            } catch {
+              toast.error("Ticket created, but some files failed to upload")
+            }
+          }
           toast.success(
             t.assignee
               ? `Ticket #${t.displayId} created and assigned to ${t.assignee.name}`
@@ -117,6 +131,11 @@ export function NewTicketModal({ onClose }: { onClose: () => void }) {
             </div>
           </div>
 
+          <div>
+            <label className="block text-[12px] font-semibold text-gray-600 mb-1.5">Attachments</label>
+            <AttachmentPicker files={files} onChange={setFiles} disabled={busy} label="Add screenshots or files" />
+          </div>
+
           <p className="text-[11.5px] text-gray-400 leading-relaxed">
             {isSubAccount
               ? "We'll route this to the right person automatically."
@@ -128,8 +147,8 @@ export function NewTicketModal({ onClose }: { onClose: () => void }) {
           <Button variant="ghost" onClick={onClose} className="rounded-lg text-gray-500">
             Cancel
           </Button>
-          <Button disabled={createTicket.isPending} onClick={submit} className="rounded-lg bg-black hover:bg-gray-800 text-white">
-            {createTicket.isPending && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
+          <Button disabled={busy} onClick={submit} className="rounded-lg bg-black hover:bg-gray-800 text-white">
+            {busy && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
             Create ticket
           </Button>
         </div>

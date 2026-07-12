@@ -25,3 +25,6 @@ dist-ssr
 *.sln
 *.sw?
 /src/generated/prisma
+
+# Locally-stored attachments (Cloudinary is the production target)
+/uploads

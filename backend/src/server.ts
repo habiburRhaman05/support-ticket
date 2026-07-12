@@ -14,6 +14,7 @@ import { ticketsRouter } from "./modules/tickets/tickets.routes";
 import { notificationsRouter } from "./modules/notifications/notifications.routes";
 import { analyticsRouter } from "./modules/analytics/analytics.routes";
 import { auditLogsRouter } from "./modules/audit-logs/audit-logs.routes";
+import { storageService } from "./lib/storage/storage.service";
 
 const logger = pino({ name: "server start" });
 const app: Express = express();
@@ -23,9 +24,14 @@ app.set("trust proxy", true);
 app.use(express.json({ limit: "10mb" }));
 app.use(express.urlencoded({ extended: true }));
 app.use(cors({ origin: env.CORS_ORIGIN, credentials: true }));
-app.use(helmet());
+// crossOriginResourcePolicy relaxed so the frontend (a different origin) can
+// load statically-served attachments from the local-disk storage fallback.
+app.use(helmet({ crossOriginResourcePolicy: { policy: "cross-origin" } }));
 app.use(rateLimiter);
 app.use(requestLogger);
+
+// Locally-stored attachments (fallback when Cloudinary isn't configured).
+app.use("/uploads", express.static(storageService.uploadDir));
 
 // Health check
 app.get("/", (_, res) => {
