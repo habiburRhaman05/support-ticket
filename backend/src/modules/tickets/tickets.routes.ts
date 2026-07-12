@@ -11,6 +11,7 @@ import {
 } from "./tickets.schema";
 import { authenticate } from "../../middlewares/authenticate";
 import { authorize } from "../../middlewares/authorize";
+import { uploadAttachments } from "../../middlewares/upload";
 
 const router = Router();
 
@@ -28,6 +29,9 @@ router.get("/:id", ticketsController.getById);
 router.patch("/:id/stage", authorize("AGENCY_OWNER", "TEAM_MEMBER"), validateRequest(moveStageSchema), ticketsController.moveStage);
 router.patch("/:id/assign", authorize("AGENCY_OWNER"), validateRequest(assignSchema), ticketsController.assign);
 router.post("/:id/comment", validateRequest(commentSchema), ticketsController.addComment);
+// Attachments: any role with access to the ticket may upload (clients included).
+// multipart/form-data — parsed by multer, not the JSON body parser.
+router.post("/:id/attachments", uploadAttachments, ticketsController.addAttachments);
 router.get("/:id/history", ticketsController.getHistory);
 router.post("/:id/approve", authorize("AGENCY_OWNER"), validateRequest(reviewSchema), ticketsController.approve);
 router.post("/:id/reject", authorize("AGENCY_OWNER"), validateRequest(reviewSchema), ticketsController.reject);

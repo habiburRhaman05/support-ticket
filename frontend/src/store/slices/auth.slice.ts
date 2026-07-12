@@ -21,6 +21,9 @@ const authSlice = createSlice({
       state.user = action.payload
       state.isAuthenticated = !!action.payload
     },
+    patchUser(state, action: PayloadAction<Partial<User>>) {
+      if (state.user) state.user = { ...state.user, ...action.payload }
+    },
     setLoading(state, action: PayloadAction<boolean>) {
       state.isLoading = action.payload
     },
@@ -31,5 +34,5 @@ const authSlice = createSlice({
   },
 })
 
-export const { setUser, setLoading, logout } = authSlice.actions
+export const { setUser, patchUser, setLoading, logout } = authSlice.actions
 export default authSlice.reducer

@@ -49,6 +49,15 @@ export class AuthController {
     }
   }
 
+  async firstLoginPassword(req: Request, res: Response, next: NextFunction) {
+    try {
+      await authService.firstLoginSetPassword(req.user!.userId, req.body.newPassword);
+      res.json({ success: true, data: { message: "Password set successfully" } });
+    } catch (error) {
+      next(error);
+    }
+  }
+
   async getMe(req: Request, res: Response, next: NextFunction) {
     try {
       const user = await authService.getMe(req.user!.userId);

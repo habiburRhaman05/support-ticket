@@ -1,8 +1,19 @@
 import { badRequest, forbidden, notFound } from "../../utils/appError";
 import { logAudit } from "../../utils/audit";
 import { prisma } from "../../utils/prisma";
+import { emailService } from "../../lib/email/email.service";
+import { storageService } from "../../lib/storage/storage.service";
 import { assignmentService } from "./assignment.service";
 import type { JwtPayload } from "../../utils/jwt";
+
+const STAGE_NAMES: Record<string, string> = {
+  NEW: "New",
+  ACCEPTED: "Accepted",
+  WORKING: "Working",
+  PENDING: "Pending",
+  REVIEW: "Review",
+  RESOLVED: "Resolved",
+};
 
 const STAGE_ORDER: Record<string, number> = {
   NEW: 0,
@@ -300,6 +311,25 @@ export class TicketsService {
       }
     }
 
+    // Real email to the client on the stage change (fire-and-forget).
+    if (sendEmail) {
+      const [client, actor] = await Promise.all([
+        prisma.user.findUnique({ where: { id: ticket.subAccountId }, select: { contactEmail: true, email: true } }),
+        prisma.user.findUnique({ where: { id: user.userId }, select: { name: true } }),
+      ]);
+      const to = client?.contactEmail || client?.email;
+      if (to) {
+        void emailService.ticketStageUpdate({
+          to,
+          displayId: ticket.displayId,
+          subject: ticket.subject,
+          stageName: STAGE_NAMES[targetStage] ?? targetStage,
+          comment: finalComment,
+          agentName: actor?.name,
+        });
+      }
+    }
+
     return this.formatTicket(updated);
   }
 
@@ -378,6 +408,22 @@ export class TicketsService {
         : `#${ticket.displayId} returned to unassigned queue`,
     });
 
+    if (assigneeId) {
+      const member = await prisma.user.findUnique({
+        where: { id: assigneeId },
+        select: { email: true, contactEmail: true },
+      });
+      const to = member?.email || member?.contactEmail;
+      if (to) {
+        void emailService.ticketAssigned({
+          to,
+          displayId: ticket.displayId,
+          subject: ticket.subject,
+          priority: ticket.priority,
+        });
+      }
+    }
+
     return this.formatTicket(updated);
   }
 
@@ -423,6 +469,21 @@ export class TicketsService {
           message: `A team member replied to "${ticket.subject}".`,
         },
       });
+
+      const client = await prisma.user.findUnique({
+        where: { id: ticket.subAccountId },
+        select: { contactEmail: true, email: true },
+      });
+      const to = client?.contactEmail || client?.email;
+      if (to) {
+        void emailService.ticketReply({
+          to,
+          displayId: ticket.displayId,
+          subject: ticket.subject,
+          comment,
+          agentName: history.actor?.name,
+        });
+      }
     }
 
     if (!isInternalNote && sendEmail && user.role === "SUB_ACCOUNT" && ticket.assigneeId) {
@@ -435,9 +496,73 @@ export class TicketsService {
           message: `Client replied to "${ticket.subject}".`,
         },
       });
+
+      const assignee = await prisma.user.findUnique({
+        where: { id: ticket.assigneeId },
+        select: { email: true, contactEmail: true },
+      });
+      const to = assignee?.email || assignee?.contactEmail;
+      if (to) {
+        void emailService.ticketReply({
+          to,
+          displayId: ticket.displayId,
+          subject: ticket.subject,
+          comment,
+          agentName: history.actor?.name,
+        });
+      }
     }
 
     return history;
+  }
+
+  async addAttachments(
+    ticketId: string,
+    user: JwtPayload,
+    files: Array<{ buffer: Buffer; originalname: string; mimetype: string; size: number }>,
+    historyId?: string,
+  ) {
+    if (!files?.length) throw badRequest("No files were uploaded");
+
+    const ticket = await prisma.ticket.findUnique({ where: { id: ticketId } });
+    if (!ticket || ticket.agencyId !== user.agencyId) throw notFound("Ticket not found");
+
+    // Same access rules as viewing/commenting on the ticket.
+    if (user.role === "TEAM_MEMBER" && ticket.assigneeId !== user.userId) {
+      throw forbidden("You do not have access to this ticket");
+    }
+    if (user.role === "SUB_ACCOUNT" && ticket.subAccountId !== user.userId) {
+      throw forbidden("You do not have access to this ticket");
+    }
+
+    // If tying files to a specific reply, that reply must belong to this ticket.
+    if (historyId) {
+      const h = await prisma.ticketStageHistory.findFirst({
+        where: { id: historyId, ticketId },
+        select: { id: true },
+      });
+      if (!h) throw badRequest("Reply not found on this ticket");
+    }
+
+    const created = [];
+    for (const file of files) {
+      const stored = await storageService.upload(file.buffer, file.originalname);
+      const att = await prisma.attachment.create({
+        data: {
+          ticketId,
+          historyId: historyId ?? null,
+          fileName: file.originalname,
+          fileUrl: stored.url,
+          fileType: file.mimetype,
+          fileSize: file.size,
+          uploadedById: user.userId,
+        },
+        include: { uploadedBy: { select: { id: true, name: true } } },
+      });
+      created.push(att);
+    }
+
+    return created;
   }
 
   async approve(ticketId: string, user: JwtPayload, note?: string) {
@@ -503,6 +628,20 @@ export class TicketsService {
       entityId: ticketId,
       details: `#${ticket.displayId} "${ticket.subject}" approved and resolved`,
     });
+
+    const client = await prisma.user.findUnique({
+      where: { id: ticket.subAccountId },
+      select: { contactEmail: true, email: true },
+    });
+    const to = client?.contactEmail || client?.email;
+    if (to) {
+      void emailService.ticketResolved({
+        to,
+        displayId: ticket.displayId,
+        subject: ticket.subject,
+        comment: note || "Your ticket has been resolved and closed.",
+      });
+    }
 
     return this.formatTicket(updated);
   }

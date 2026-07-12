@@ -39,4 +39,9 @@ export const AuthService = {
       newPassword,
     })
   },
+
+  /** First-login password set for a team member on a temporary password. */
+  async firstLoginPassword(newPassword: string): Promise<void> {
+    await axiosInstance.post(API_ENDPOINTS.AUTH.FIRST_LOGIN_PASSWORD, { newPassword })
+  },
 }

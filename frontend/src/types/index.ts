@@ -56,6 +56,7 @@ export interface TicketStageHistory {
 
 export interface Attachment {
   id: string
+  historyId?: string | null
   fileName: string
   fileUrl: string
   fileType: string

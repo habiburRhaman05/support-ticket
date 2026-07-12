@@ -7,8 +7,7 @@ import { requireJsonContent } from "../../middlewares/requireJsonContent";
 
 const router = Router();
 
-// Public endpoint (sub-accounts have no credentials before this point) —
-// rate limited and JSON-only. POST because it can create a pending request.
+
 router.post("/enter", portalRateLimiter, requireJsonContent, validateRequest(portalEnterSchema), portalController.enter);
 
 export { router as portalRouter };

@@ -82,6 +82,17 @@ export class TicketsController {
     }
   }
 
+  async addAttachments(req: Request, res: Response, next: NextFunction) {
+    try {
+      const files = (req.files as Express.Multer.File[] | undefined) ?? [];
+      const historyId = typeof req.body?.historyId === "string" && req.body.historyId ? req.body.historyId : undefined;
+      const created = await ticketsService.addAttachments(req.params.id, req.user!, files, historyId);
+      res.status(StatusCodes.CREATED).json({ success: true, data: created });
+    } catch (error) {
+      next(error);
+    }
+  }
+
   async approve(req: Request, res: Response, next: NextFunction) {
     try {
       const ticket = await ticketsService.approve(req.params.id, req.user!, req.body.note);
